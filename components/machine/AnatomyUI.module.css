@@ -1,0 +1,298 @@
+.anatomy {
+  --rail: 0;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--cream);
+}
+
+/* ---------- the line from a note to its part ---------- */
+
+.leader {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.leader line {
+  stroke: var(--amber);
+  stroke-width: 1;
+  opacity: 0;
+}
+
+.leader circle {
+  fill: var(--black);
+  stroke: var(--amber);
+  stroke-width: 1.5;
+  opacity: 0;
+}
+
+/* ---------- chapter rail ---------- */
+
+.rail {
+  position: absolute;
+  left: clamp(18px, 3vw, 40px);
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: var(--rail);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* once the side is over, the rail fades so the ending can be quiet */
+.anatomy[data-quiet] .rail,
+.anatomy[data-deep][data-quiet] .rail {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 1.2s ease,
+    visibility 0s linear 1.2s;
+}
+
+/* only there, and only reachable, once the visitor has started to look inside */
+.anatomy[data-deep] .rail {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.rail ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-left: 1px solid var(--smoke);
+}
+
+.rail button {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 0 0 16px;
+  margin-left: -1px;
+  border-left: 1px solid transparent;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--smoke-text);
+  transition:
+    color 300ms,
+    border-color 300ms;
+  align-items: center;
+}
+
+.rail button:hover {
+  color: var(--cream);
+}
+
+.rail button[aria-current='step'] {
+  color: var(--cream);
+  border-left-color: var(--amber);
+}
+
+.numeral {
+  min-width: 2.4em;
+  font-family: var(--font-display), serif;
+  font-style: italic;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+/* ---------- the note ---------- */
+
+.card {
+  position: absolute;
+  right: clamp(18px, 3vw, 40px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(380px, 32vw);
+  min-height: 300px;
+  opacity: 0;
+  isolation: isolate;
+}
+
+/* a soft dark field behind the words, so they read over the machine */
+/* the edges of the screen darken, so the header, the rail and the note read over the machine */
+.anatomy::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgba(18, 13, 10, 0.85), rgba(18, 13, 10, 0) 150px),
+    linear-gradient(to right, rgba(18, 13, 10, 0.88), rgba(18, 13, 10, 0) 300px),
+    linear-gradient(to left, rgba(18, 13, 10, 0.94), rgba(18, 13, 10, 0.86) min(430px, 36vw), rgba(18, 13, 10, 0) min(640px, 52vw));
+  opacity: var(--rail);
+}
+
+.kicker,
+.figure,
+.hear,
+.aside {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  line-height: 1.6;
+}
+
+.kicker {
+  color: var(--amber);
+}
+
+.title {
+  margin-top: 10px;
+  font-style: italic;
+  font-size: clamp(32px, 3vw, 44px);
+  line-height: 1.02;
+}
+
+.text {
+  margin-top: 16px;
+  font-size: clamp(18px, 1.35vw, 21px);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.figure {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--smoke);
+  color: var(--smoke-text);
+}
+
+.hear {
+  margin-top: 14px;
+  color: var(--cream);
+  text-transform: none;
+  letter-spacing: 0.04em;
+  font-size: 12px;
+}
+
+.hear::before {
+  content: '\266A\00a0\00a0';
+  color: var(--amber);
+}
+
+.aside {
+  margin-top: 12px;
+  color: var(--smoke-text);
+  text-transform: none;
+  letter-spacing: 0.04em;
+}
+
+/* ---------- the end of the anatomy ---------- */
+
+.back {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(20px, 5vh, 48px);
+  transform: translateX(-50%);
+  min-height: 48px;
+  padding: 0 22px;
+  border: 1px solid var(--smoke);
+  background: rgba(18, 13, 10, 0.7);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  pointer-events: auto;
+  animation: rise 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.back:hover {
+  border-color: var(--cream);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+/* ---------- narrow screens: numerals across the top, the note at the bottom ---------- */
+
+@media (max-width: 760px) {
+  .rail {
+    top: calc(clamp(18px, 3.4vh, 32px) + 52px);
+    left: 18px;
+    right: 18px;
+    transform: none;
+  }
+
+  .rail ol {
+    flex-direction: row;
+    justify-content: space-between;
+    border-left: 0;
+    border-bottom: 1px solid var(--smoke);
+  }
+
+  .rail button {
+    padding: 0 6px;
+    margin: 0 0 -1px;
+    border-left: 0;
+    border-bottom: 1px solid transparent;
+    min-height: 44px;
+  }
+
+  .rail button[aria-current='step'] {
+    border-bottom-color: var(--amber);
+  }
+
+  .chapterName {
+    display: none;
+  }
+
+  .card {
+    top: auto;
+    bottom: 20px;
+    left: 18px;
+    right: 18px;
+    width: auto;
+    min-height: 230px;
+    transform: none;
+  }
+
+  /* narrow: the header and numerals at the top, the note at the bottom */
+  .anatomy::before {
+    background:
+      linear-gradient(to bottom, rgba(18, 13, 10, 0.88), rgba(18, 13, 10, 0) 150px),
+      linear-gradient(to top, rgba(18, 13, 10, 0.95), rgba(18, 13, 10, 0.9) 34%, rgba(18, 13, 10, 0) 50%);
+  }
+
+  .title {
+    font-size: 28px;
+  }
+
+  .text {
+    margin-top: 10px;
+    font-size: 16px;
+  }
+
+  .figure {
+    margin-top: 12px;
+    padding-top: 8px;
+  }
+
+  .hear {
+    margin-top: 8px;
+    font-size: 11px;
+  }
+
+  .aside {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .back {
+    animation: none;
+  }
+}

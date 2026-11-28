@@ -1,0 +1,23 @@
+.sleeve {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+/* the dark inside of the sleeve, seen through the window once the record has left it */
+.inside {
+  position: absolute;
+  inset: 3%;
+  background: #0b0705;
+}
+
+.disc {
+  position: absolute;
+  aspect-ratio: 1;
+  will-change: transform;
+}
+
+.card {
+  position: absolute;
+  inset: 0;
+}

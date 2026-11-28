@@ -1,0 +1,54 @@
+:root {
+  /* Room and interface (PROMPT.md 3.2). Amber is light, never decoration. */
+  --black: #120d0a;
+  --black-lift: #17100c;
+  --walnut: #3a2418;
+  --smoke: #5a4636;
+  --smoke-text: #9c8672;
+  --amber: #e8912d;
+  --cream: #e9dcc4;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--black);
+  color: var(--cream);
+  font-family: var(--font-display), 'Iowan Old Style', Georgia, serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+  overflow: clip;
+}
+
+p,
+h1,
+h2,
+dl,
+dd {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 4px;
+}
