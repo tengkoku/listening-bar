@@ -68,6 +68,8 @@ export interface Snapshot {
   anatomyEnd: boolean;
   /** Free orbit of the machine. */
   explore: boolean;
+  /** How far apart the visitor has asked for the machine to be while exploring, 0 to 100. */
+  explode: number;
   step: Step;
   message: Message;
 }
@@ -119,6 +121,8 @@ export class MachineEngine {
     anatomy: 0,
     /** Where the current note's part is on screen, for its leader line. */
     anchor: { x: 0, y: 0, on: false },
+    /** 0 to 1: how far the machine is pulled apart while exploring. */
+    explode: 0,
     /** 0 to 1: how far the camera has pulled back for the ending. */
     ending: 0,
     /** 0 to 1: how far the light has narrowed to the amber slit. */
@@ -137,6 +141,7 @@ export class MachineEngine {
   private autoToken = 0;
   private auto = false;
   private explore = false;
+  private explodeTo = 0; // percent
 
   private listeners = new Set<() => void>();
   private snap: Snapshot = this.compute();
@@ -214,6 +219,8 @@ export class MachineEngine {
     this.started = false;
     this.sideOver = false;
     this.explore = false;
+    this.explodeTo = 0;
+    L.explode = 0;
     L.ending = 0;
     L.slit = 0;
     this.audio = 'loading';
@@ -300,6 +307,7 @@ export class MachineEngine {
     this.started = false;
     this.sideOver = false;
     this.explore = false;
+    this.explodeTo = 0;
     L.phase = 'lead';
     L.lead = LEAD_IN;
     L.out = 0;
@@ -312,6 +320,15 @@ export class MachineEngine {
     if (this.stage !== 'ready' || on === this.explore) return;
     this.cancelAuto();
     this.explore = on;
+    // every visit starts with the machine whole, and leaving puts it back together
+    this.explodeTo = 0;
+    this.emit();
+  }
+
+  /** Pull the whole machine apart while exploring: 0 assembled, 100 every part on its own. */
+  setExplode(percent: number) {
+    if (this.stage !== 'ready' || !this.explore) return;
+    this.explodeTo = clamp(Math.round(percent), 0, 100);
     this.emit();
   }
 
@@ -387,6 +404,8 @@ export class MachineEngine {
     // the ending: the camera pulls back, and once the turntable is still the light narrows
     // (exploring brings the light back up)
     const still = this.sideOver && L.speed === 0 && this.stage === 'ready' && !this.explore;
+    const apart = this.explodeTo / 100;
+    L.explode = L.reduced || Math.abs(apart - L.explode) < 0.0005 ? apart : approach(L.explode, apart, dt, 9, 1.4);
     if (L.reduced) {
       L.ending = this.sideOver ? 1 : 0;
       L.slit = still ? 1 : 0;
@@ -529,6 +548,7 @@ export class MachineEngine {
       finale: !this.sideOver ? 'none' : L.speed === 0 && ready ? 'still' : 'running',
       anatomyEnd: L.anatomy >= ANATOMY_END,
       explore: this.explore,
+      explode: this.explodeTo,
       step,
       message,
     };

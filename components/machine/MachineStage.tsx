@@ -244,7 +244,7 @@ function Gramophone({
     rig.crank.rotation.x = -L.crank;
     rig.brake.rotation.y = L.brake;
     rig.setLever(L.lever);
-    rig.applyAnatomy(L.anatomy);
+    rig.applyPose(L.anatomy, L.explode);
     rig.turnMotor(L.platter);
     if (needleMarker.current) rig.soundboxTop.getWorldPosition(needleMarker.current.position);
   }, -1);
@@ -382,7 +382,8 @@ function CameraRig({ engine, rigRef }: { engine: MachineEngine; rigRef: React.Re
     }
     if (orbit.current.active) {
       orbit.current.active = false;
-      orbit.current.t = L.reduced ? 1 : 0;
+      // (but a new record's arrival starts on the record, wherever the last visit left the camera)
+      orbit.current.t = L.reduced || L.arrivalT < ARRIVAL_CAMERA[0] ? 1 : 0;
     }
     const { width: w, height: h } = size;
     const tanV = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
@@ -475,25 +476,75 @@ function CameraRig({ engine, rigRef }: { engine: MachineEngine; rigRef: React.Re
   return null;
 }
 
-/** Free orbit of the whole machine (the "Explore" choice at the end of a side). */
-function Explore({ engine }: { engine: MachineEngine }) {
-  const snap = useEngine(engine);
-  const { gl } = useThree();
+const ORBIT_TARGET: [number, number, number] = [-0.08, 0.3, -0.02];
+const ORBIT_MAX = 3.2;
+const NO_INSETS = { top: 84, bottom: 150, left: 0, right: 0 };
+
+/**
+ * Free orbit of the whole machine (the "Explore" choice at the end of a side). As the machine is
+ * pulled apart the camera backs away in proportion, keeping the visitor's own angle and zoom.
+ */
+function Explore({ engine, rigRef }: { engine: MachineEngine; rigRef: React.RefObject<Rig | null> }) {
+  const exploring = useEngine(engine).explore;
+  const { gl, size, scene } = useThree();
+  const controls = useRef<React.ComponentRef<typeof OrbitControls>>(null);
+  const at = useRef({ e: 0, scale: 1 });
+  const step = useMemo(() => new THREE.Vector3(), []);
   useEffect(() => {
     // while exploring, every drag turns the machine; otherwise vertical swipes scroll
-    gl.domElement.style.touchAction = snap.explore ? 'none' : '';
-    gl.domElement.style.cursor = snap.explore ? 'grab' : '';
-  }, [snap.explore, gl]);
-  if (!snap.explore) return null;
+    gl.domElement.style.touchAction = exploring ? 'none' : '';
+    gl.domElement.style.cursor = exploring ? 'grab' : '';
+    if (!exploring) return;
+    at.current = { e: 0, scale: 1 };
+    controls.current?.target.set(...ORBIT_TARGET);
+  }, [exploring, gl]);
+
+  // how the middle of the machine and the distance that shows all of it change when it is apart
+  const apart = useMemo(() => {
+    const rig = exploring ? rigRef.current : null;
+    if (!rig) return null;
+    const fit = (b: THREE.Box3) => frameBox(b, VIEW_DIR, FOV, size.width, size.height, NO_INSETS).distance;
+    const shift = rig.explodedBox.getCenter(new THREE.Vector3()).sub(rig.wholeBox.getCenter(new THREE.Vector3()));
+    shift.y -= 0.05; // looking a little low keeps the plinth clear of the slider
+    const whole = fit(rig.wholeBox);
+    // (the parts leave the corners of that box empty, so the camera can come in a little)
+    return { shift, whole, scale: (fit(rig.explodedBox) / whole) * 0.92 };
+  }, [exploring, rigRef, size.width, size.height]);
+
+  useFrame(() => {
+    const c = controls.current;
+    if (!exploring || !c || !apart) return;
+    const cam = c.object as THREE.PerspectiveCamera;
+    const e = engine.live.explode;
+    const scale = Math.exp(Math.log(apart.scale) * e);
+    if (e !== at.current.e || scale !== at.current.scale) {
+      const k = scale / at.current.scale;
+      step.subVectors(cam.position, c.target).multiplyScalar(k);
+      c.target.addScaledVector(apart.shift, e - at.current.e);
+      cam.position.copy(c.target).add(step);
+      at.current.e = e;
+      at.current.scale = scale;
+      c.maxDistance = Math.max(ORBIT_MAX, apart.whole * 1.3) * scale;
+      c.update();
+    }
+    // the bar top fades into the dark just beyond the machine, however far away it is seen from
+    if (scene.fog instanceof THREE.Fog) {
+      const d = cam.position.distanceTo(c.target);
+      scene.fog.near = d + 0.45 + 0.6 * e;
+      scene.fog.far = d + 2.2 + 0.6 * e;
+    }
+  });
+
+  if (!exploring) return null;
   return (
     <OrbitControls
+      ref={controls}
       makeDefault
-      target={[-0.08, 0.3, -0.02]}
       enableDamping
       dampingFactor={0.08}
       enablePan={false}
       minDistance={0.35}
-      maxDistance={3.2}
+      maxDistance={ORBIT_MAX}
       maxPolarAngle={Math.PI * 0.49}
       rotateSpeed={0.7}
     />
@@ -528,7 +579,7 @@ export default function MachineStage({
         <Room engine={engine} />
         <Gramophone engine={engine} onReady={onReady} rigRef={rigRef} />
         <CameraRig engine={engine} rigRef={rigRef} />
-        <Explore engine={engine} />
+        <Explore engine={engine} rigRef={rigRef} />
       </Suspense>
     </Canvas>
   );

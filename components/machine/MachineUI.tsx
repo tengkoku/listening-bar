@@ -87,6 +87,7 @@ export default function MachineUI({
   const windRef = useRef<HTMLButtonElement>(null);
   const brakeRef = useRef<HTMLButtonElement>(null);
   const needleRef = useRef<HTMLButtonElement>(null);
+  const explodeRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setTouch(window.matchMedia('(hover: none), (pointer: coarse)').matches);
@@ -185,6 +186,11 @@ export default function MachineUI({
     wasStarted.current = snap.started;
   }, [snap.started, snap.stage, engine]);
 
+  // the button that starts exploring goes away with the choices: focus moves to what replaces it
+  useEffect(() => {
+    if (snap.explore) explodeRef.current?.focus({ preventScroll: true });
+  }, [snap.explore]);
+
   // letting go anywhere stops the winding
   useEffect(() => {
     const stop = () => engine.stopWinding();
@@ -204,6 +210,7 @@ export default function MachineUI({
   const ending = snap.finale !== 'none';
   const showChoices = ready && !snap.explore && (ending || snap.anatomyEnd);
   const text = messageText(snap.message, touch);
+  const apart = snap.explode === 0 ? 'Assembled' : snap.explode === 100 ? 'Exploded' : `${snap.explode}%`;
   const next = (s: 'wind' | 'brake' | 'needle') => (snap.step === s && !snap.auto ? '' : undefined);
 
   return (
@@ -371,6 +378,20 @@ export default function MachineUI({
       {snap.explore && (
         <div className={css.explore}>
           <p className={css.exploreHint}>{touch ? 'Drag to turn it · pinch to come closer' : 'Drag to turn it · scroll to come closer'}</p>
+          <label className={`${css.speed} ${css.explode}`}>
+            <span className={css.name}>Explode</span>
+            <input
+              type="range"
+              ref={explodeRef}
+              min={0}
+              max={100}
+              step={1}
+              value={snap.explode}
+              onChange={(e) => engine.setExplode(Number(e.target.value))}
+              aria-valuetext={snap.explode % 100 === 0 ? apart : `${snap.explode}% apart`}
+            />
+            <output className={css.state}>{apart}</output>
+          </label>
           <button type="button" className={css.done} onClick={() => engine.setExplore(false)}>
             Done
           </button>

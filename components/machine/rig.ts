@@ -10,6 +10,7 @@ import {
   SOUNDBOX_BASE,
   SPEED_Z_PER_RPM,
 } from '@/lib/machine/geometry';
+import { CARRIED, explosionOf, groupAt, partAt, type Explosion } from './explode';
 import partsData from '@/lib/machine/parts.json';
 
 // One flat physically based finish per Blender material (the .blend shades them procedurally).
@@ -129,14 +130,17 @@ export interface Rig {
   labelUp: number;
   setLift: (angle: number) => void;
   setLever: (rpm: number) => void;
-  /** Separate the parts for this anatomy scroll position. */
-  applyAnatomy: (p: number) => void;
+  /** Separate the parts for this anatomy scroll position, and pull everything apart by `e` (0 to 1). */
+  applyPose: (p: number, e: number) => void;
   /** Turn the motor's wheels in step with the record. */
   turnMotor: (platterRadians: number) => void;
   /** Part nodes by name, for leader lines. */
   node: (name: string) => THREE.Object3D | undefined;
   /** Bounds of an assembly where it will be at scroll position `p`. */
   boxAt: (key: FocusKey, p: number) => THREE.Box3;
+  /** Bounds of the whole machine, together and all the way apart. */
+  wholeBox: THREE.Box3;
+  explodedBox: THREE.Box3;
   dispose: () => void;
 }
 
@@ -182,11 +186,13 @@ export function buildRig(model: THREE.Object3D): Rig {
   const boxes = Object.fromEntries(keys.map((k) => [k, new THREE.Box3()])) as Record<FocusKey, THREE.Box3>;
   const nodes = new Map<string, THREE.Object3D>();
   const tmp = new THREE.Box3();
+  const boxOf = new Map<string, THREE.Box3>();
   const centreOf = new Map<string, THREE.Vector3>();
   for (const node of model.children) {
     const n = node.name;
     nodes.set(n, node);
     tmp.setFromObject(node);
+    boxOf.set(n, tmp.clone());
     centreOf.set(n, tmp.getCenter(new THREE.Vector3()));
     if (!isMotor(n)) boxes.whole.union(tmp);
     if (/^GRM_Cabinet_/.test(n)) boxes.body.union(tmp);
@@ -286,7 +292,9 @@ export function buildRig(model: THREE.Object3D): Rig {
                         : n === 'GRM_Motor_BarrelCover'
                           ? 'cover'
                           : 'still';
-  const wraps: { wrap: THREE.Group; kind: Kind; spread: number }[] = [];
+  const wraps: { wrap: THREE.Group; kind: Kind; spread: number; out: Explosion; turning?: { inner: THREE.Group; home: THREE.Vector3 } }[] = [];
+  const clampCentre = centreOf.get('GRM_Horn_ClampBand') ?? zero;
+  const explodedBox = new THREE.Box3();
   const spins: { pivot: THREE.Group; axis: THREE.Vector3; ratio: number }[] = [];
 
   for (const node of [...model.children]) {
@@ -299,14 +307,41 @@ export function buildRig(model: THREE.Object3D): Rig {
     });
     const wrap = new THREE.Group();
     const kind = kindOf(name);
-    if (kind !== 'still') wraps.push({ wrap, kind, spread: kind === 'soundbox' ? soundboxSpread(name) : 0 });
+    const turns = isMotor(name) ? SPINS.get(name) : undefined;
+    const out = explosionOf({
+      name,
+      centre: centreOf.get(name)!,
+      shaft: turns && {
+        at: new THREE.Vector3(...(turns.pivot as [number, number, number])),
+        axis: new THREE.Vector3(...(turns.axis as [number, number, number])).normalize(),
+      },
+      soundboxAxis,
+      clampCentre,
+    });
+    const entry: (typeof wraps)[number] = { wrap, kind, spread: kind === 'soundbox' ? soundboxSpread(name) : 0, out };
+    wraps.push(entry);
+    const carried = name.startsWith('GRM_Turntable_')
+      ? CARRIED.spin
+      : SWINGS.test(name)
+        ? CARRIED.arm
+        : CRANK.test(name)
+          ? CARRIED.crank
+          : BRAKE.test(name)
+            ? CARRIED.brake
+            : name === 'GRM_Controls_SpeedLever'
+              ? CARRIED.lever
+              : null;
+    tmp.copy(boxOf.get(name)!).translate(out.group).translate(out.part).translate(out.radial);
+    if (carried) tmp.translate(new THREE.Vector3(...carried));
+    explodedBox.union(tmp);
 
     if (isMotor(name)) {
-      const s = SPINS.get(name);
+      const s = turns;
       if (s) {
         const [p, inner] = pivot(s.pivot as [number, number, number]);
         inner.add(node);
         wrap.add(p);
+        entry.turning = { inner, home: inner.position.clone() };
         spins.push({ pivot: p, axis: new THREE.Vector3(...(s.axis as [number, number, number])).normalize(), ratio: s.ratio });
       } else {
         wrap.add(node);
@@ -338,7 +373,18 @@ export function buildRig(model: THREE.Object3D): Rig {
   const hornOffset = (H: number, out: THREE.Vector3) =>
     out.copy(HORN_DIR).multiplyScalar(HORN_TRAVEL * H).setY(HORN_DIR.y * HORN_TRAVEL * H + 0.04 * H);
 
-  function applyAnatomy(p: number) {
+  // the groups that turn or slide as one, and where they are on the assembled machine
+  const carriers = (
+    [
+      [spin, CARRIED.spin],
+      [arm, CARRIED.arm],
+      [crank, CARRIED.crank],
+      [brake, CARRIED.brake],
+      [lever, CARRIED.lever],
+    ] as const
+  ).map(([group, travel]) => ({ group, travel, x: group.position.x, y: group.position.y }));
+
+  function applyPose(p: number, e: number) {
     const H = separation('horn', p);
     const A = separation('arm', p);
     const S = separation('soundbox', p);
@@ -348,13 +394,15 @@ export function buildRig(model: THREE.Object3D): Rig {
     const up = BOARD_RISE * M;
 
     // everything on the board rides up with it
-    spin.position.y = up;
-    arm.position.y = up;
-    brake.position.y = up;
-    lever.position.y = up;
-    motor.visible = M > 0.001;
+    const g = groupAt(e);
+    const f = partAt(e);
+    for (const c of carriers) {
+      c.group.position.x = c.x + c.travel[0] * g;
+      c.group.position.y = c.y + c.travel[1] * g + (c.group === crank ? 0 : up);
+    }
+    motor.visible = M > 0.001 || e > 0.001;
 
-    for (const { wrap, kind, spread } of wraps) {
+    for (const { wrap, kind, spread, out, turning } of wraps) {
       const w = wrap.position;
       switch (kind) {
         case 'horn':
@@ -392,7 +440,15 @@ export function buildRig(model: THREE.Object3D): Rig {
         case 'cover':
           w.copy(coverDir).multiplyScalar(COVER_OUT * C);
           break;
+        case 'still':
+          w.set(0, 0, 0);
+          break;
       }
+      // the exploded view, on top of whatever the anatomy has done
+      w.addScaledVector(out.group, g).addScaledVector(out.part, f);
+      // outward from its shaft: a turning part carries this round with it
+      if (turning) turning.inner.position.copy(turning.home).addScaledVector(out.radial, f);
+      else w.addScaledVector(out.radial, f);
     }
   }
 
@@ -452,10 +508,12 @@ export function buildRig(model: THREE.Object3D): Rig {
     setLever: (rpm) => {
       lever.position.z = (rpm - 78) * SPEED_Z_PER_RPM;
     },
-    applyAnatomy,
+    applyPose,
     turnMotor,
     node: (name) => nodes.get(name),
     boxAt,
+    wholeBox: boxes.whole,
+    explodedBox,
     dispose: () => materials.forEach((m) => m.dispose()),
   };
 }

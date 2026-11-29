@@ -513,6 +513,19 @@
   color: var(--smoke-text);
 }
 
+.explode {
+  width: min(420px, calc(100% - 36px));
+  pointer-events: auto;
+  text-transform: uppercase;
+  font-family: var(--font-mono), ui-monospace, monospace;
+}
+
+/* as wide as its longest word, so the slider does not change length as it is dragged */
+.explode .state {
+  min-width: 8em;
+  text-align: right;
+}
+
 .done {
   min-height: 48px;
   padding: 0 28px;

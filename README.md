@@ -10,7 +10,7 @@ This is a prototype. See [Status](#status) for what is still provisional.
 2. **Shelf.** Browse six records. Open one to read about it, then press "Play this side".
 3. **Machine.** Wind the spring, release the brake and lower the needle, or press "Play it for me". The speed lever runs from 70 to 90 rpm, and the pitch follows it. As the spring runs down, the music slows.
 4. **Inside.** Once the music starts, scroll to take the machine apart: horn, tone arm, soundbox, groove, then motor. The sound changes as each part comes away (an illustration, not a simulation), and the parts go back together at the end.
-5. **Last groove.** When the side is over, play it again, choose another record, or turn the machine around and explore it.
+5. **Last groove.** When the side is over, play it again, choose another record, or explore the machine: turn it around, and use the slider to pull it apart down to every part.
 
 ### Controls on the shelf
 
